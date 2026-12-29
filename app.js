@@ -155,10 +155,27 @@
       lista();
     }
 
+    async function atribuir(email) {
+      if (porGravar) return alert("Grava a ficha antes de a atribuir.");
+      if (!email.reportValidity() || !confirm("Passar esta ficha para " + email.value + "?")) return;
+      const { error } = await db.rpc("atribuir_ficha", { p_ficha: ficha.id, p_email: email.value });
+      if (error) return alert("Não foi possível atribuir: " + error.message);
+      lista();
+    }
+    function partilha() {
+      if (!mestre) return null;
+      const email = el("input", { type:"email", id:"atribuir", required:true, autocomplete:"off" });
+      return el("section", {}, el("h2", {}, "Atribuir a jogador"),
+        el("p", { class:"mu" }, "Dono atual: " + ficha.dono_email),
+        el("label", { for:"atribuir" }, "Email da conta do jogador"), email,
+        el("p", {}, el("button", { type:"button", onclick: () => atribuir(email) }, "Atribuir")));
+    }
+
     const voltar = () => { if (!porGravar || confirm("Sair sem gravar as alterações?")) lista(); };
     ecra(el("div", { class:"linha" }, el("button", { onclick: voltar }, "‹ Fichas"), el("span", { class:"mu" }, s.nome)),
       s.seccoes.map(x => el("section", {}, el("h2", {}, x.titulo),
         x.campos ? el("div", { class:"grelha" }, x.campos.map(campo)) : x.pericias ? pericias(x.pericias) : tabela(x.lista))),
+      partilha(),
       el("p", {}, el("button", { onclick: apagar }, "Apagar ficha")));
     document.body.append(el("div", { class:"barra" }, msg,
       el("button", { onclick: calcular }, "Calcular"),
