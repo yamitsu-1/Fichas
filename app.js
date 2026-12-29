@@ -41,10 +41,61 @@
           msg)));
   }
 
+  // Aparência igual no site todo; só o mestre a muda.
+  const TEMAS = { padrao:"Original", dourado:"Dourado", roxo:"Roxo", vermelho:"Vermelho", cinza:"Cinzento", azul:"Azul" };
+  let aspeto = { tema:"padrao", imagem:null };
+  function aplicar(a) {
+    document.documentElement.dataset.tema = TEMAS[a.tema] ? a.tema : "padrao";
+    const fundo = document.getElementById("fundo");
+    const ok = typeof a.imagem === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(a.imagem);
+    fundo.style.backgroundImage = ok ? `url("${a.imagem}")` : "";
+    fundo.className = ok ? "foto" : "";
+  }
+  async function carregarAspeto() {
+    const { data } = await db.from("definicoes").select("tema,imagem").eq("id", 1);
+    if (data && data.length) aspeto = data[0];
+    aplicar(aspeto);
+  }
+  async function reduzir(ficheiro) {
+    const img = await createImageBitmap(ficheiro);
+    const f = Math.min(1, 1400 / Math.max(img.width, img.height));
+    const c = el("canvas", { width: Math.round(img.width * f), height: Math.round(img.height * f) });
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.8);
+  }
+  function aparencia() {
+    const novo = { ...aspeto };
+    const msg = el("p", { class:"mu", role:"status" });
+    const botoes = Object.entries(TEMAS).map(([k, nome]) => el("button", { type:"button", "data-k":k,
+      onclick: () => { novo.tema = k; marcar(); aplicar(novo); } }, nome));
+    const marcar = () => botoes.forEach(b => b.className = b.dataset.k === novo.tema ? "principal" : "");
+    marcar();
+    const escolher = el("input", { type:"file", accept:"image/*", id:"imagem", onchange: async e => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try { novo.imagem = await reduzir(f); aplicar(novo); msg.textContent = "Carrega em Gravar para aplicar a todos."; }
+      catch { msg.textContent = "Não foi possível abrir essa imagem."; }
+    } });
+    ecra(el("div", { class:"linha" },
+        el("button", { onclick: () => { aplicar(aspeto); lista(); } }, "‹ Fichas"),
+        el("button", { class:"principal", onclick: async () => {
+          msg.textContent = "A gravar…";
+          const { data, error } = await db.from("definicoes").update({ tema: novo.tema, imagem: novo.imagem }).eq("id", 1).select("tema");
+          if (error || !data.length) { msg.textContent = "Não foi possível gravar" + (error ? ": " + error.message : "."); return; }
+          aspeto = { ...novo }; msg.textContent = "Gravado";
+        } }, "Gravar")),
+      el("h1", {}, "Aparência"),
+      el("section", {}, el("h2", {}, "Tema"), el("div", { class:"temas" }, botoes)),
+      el("section", {}, el("h2", {}, "Imagem de fundo"), el("label", { for:"imagem" }, "Escolher imagem"), escolher,
+        el("p", {}, el("button", { type:"button", onclick: () => { novo.imagem = null; escolher.value = ""; aplicar(novo); } }, "Tirar imagem"))),
+      msg);
+  }
+
   async function lista() {
     porGravar = false;
     const m = await db.from("mestres").select("user_id").eq("user_id", user.id);
     mestre = !!(m.data && m.data.length);
+    await carregarAspeto();
     const { data, error } = await db.from("fichas").select("*").order("atualizado_em", { ascending:false });
     const cabeca = el("div", { class:"linha" },
       el("h1", {}, mestre ? "Todas as fichas (Mestre)" : "As minhas fichas"),
@@ -52,7 +103,8 @@
     if (error) return ecra(cabeca, el("p", {}, "Não foi possível carregar: " + error.message),
       el("button", { onclick: lista }, "Tentar de novo"));
     ecra(cabeca,
-      el("button", { class:"principal", onclick: criar }, "Nova ficha"),
+      el("div", { class:"linha" }, el("button", { class:"principal", onclick: criar }, "Nova ficha"),
+        mestre ? el("button", { onclick: aparencia }, "Aparência") : null),
       data.length ? data.map(f => {
         const s = window.SISTEMAS[f.sistema];
         return el("button", { class:"cartao", onclick: () => ver(f) },
@@ -99,7 +151,7 @@
       destino();
     }
 
-    function recurso([label, k, kMax]) {
+    function recurso([label, k, kMax, nome]) {
       const atual = () => tem(d[k]) ? Number(d[k]) : tem(d[kMax]) ? Number(d[kMax]) : null;
       const valor = el("strong", {});
       const mostrar = () => valor.textContent = (atual() ?? "—") + (tem(d[kMax]) ? " / " + d[kMax] : "");
@@ -111,13 +163,41 @@
       };
       mostrar();
       return el("div", { class:"recurso " + k },
-        el("button", { "aria-label":"Menos " + label, onclick: mexer(-1) }, "−"),
-        el("div", {}, el("span", { class:"mu" }, label), valor),
-        el("button", { "aria-label":"Mais " + label, onclick: mexer(1) }, "+"));
+        el("div", { class:"faixa" }, el("b", {}, label), el("span", {}, nome)),
+        el("div", { class:"controlo" },
+          el("button", { "aria-label":"Menos " + label, onclick: mexer(-1) }, "−"),
+          valor,
+          el("button", { "aria-label":"Mais " + label, onclick: mexer(1) }, "+")));
     }
 
-    const mosaico = pares => el("div", { class:"mosaico" }, pares.map(([label, v]) =>
-      el("div", {}, el("strong", {}, tem(v) ? String(v) : "—"), el("span", { class:"mu" }, label))));
+    const texto = v => tem(v) ? String(v) : "—";
+    // Atributos em roda à volta de um centro.
+    function roda(lista) {
+      const pos = i => {
+        const a = (-90 + i * 360 / lista.length) * Math.PI / 180;
+        return [50 + 35 * Math.cos(a), 50 + 35 * Math.sin(a)];
+      };
+      const svg = (tag, at) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in at) e.setAttribute(k, at[k]); return e; };
+      const fundo = svg("svg", { viewBox:"0 0 100 100", "aria-hidden":"true" });
+      const pontos = lista.map((_, i) => pos(i).join(",")).join(" ");
+      fundo.append(svg("polygon", { points:pontos }), svg("circle", { cx:50, cy:50, r:35 }),
+        ...lista.map((_, i) => svg("line", { x1:50, y1:50, x2:pos(i)[0], y2:pos(i)[1] })));
+      return el("div", { class:"roda" }, fundo, el("div", { class:"centro-roda" }, "ATRIBUTOS"),
+        lista.map(([k, sigla, nome], i) => {
+          const [x, y] = pos(i);
+          return el("div", { class:"atributo", style:`left:${x}%;top:${y}%`, "aria-label": nome + " " + texto(d[k]) },
+            el("strong", {}, texto(d[k])), el("b", {}, sigla), el("span", {}, nome));
+        }));
+    }
+    function defesas() {
+      const [label, k, formula] = s.vista.escudo;
+      return el("div", { class:"defesas" },
+        el("div", { class:"escudo-linha" },
+          el("div", { class:"escudo" }, el("div", {}, el("strong", {}, texto(d[k])))),
+          el("div", { class:"escudo-info" }, el("div", { class:"faixa" }, el("b", {}, label)), el("span", { class:"mu" }, formula(d)))),
+        el("div", { class:"campos" }, s.vista.valores.map(([rotulo, chave]) =>
+          el("div", { class:"campo-ficha" }, el("span", { class:"faixa" }, rotulo), el("strong", {}, texto(d[chave]))))));
+    }
     const caixa = (titulo, ...f) => el("section", {}, el("h2", {}, titulo), f);
 
     function seccao(x) {
@@ -149,9 +229,9 @@
         el("button", { class:"principal", onclick: () => sair(() => abrir(ficha)) }, "Editar")),
       el("h1", {}, d[s.campoNome] || "Sem nome"),
       el("p", { class:"mu" }, [s.resumo(d), extra].filter(Boolean).join(" · ")),
+      roda(s.vista.roda),
       s.vista.recursos.map(recurso), msg,
-      mosaico(s.vista.valores.map(([label, k]) => [label, d[k]])),
-      mosaico(s.vista.atributos.map(([k, label]) => [label, d[k]])),
+      defesas(),
       s.seccoes.map(seccao));
   }
 
