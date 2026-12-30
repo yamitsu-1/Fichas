@@ -4,6 +4,7 @@
   let db, user = null, mestre = false, porGravar = false;
 
   // Os textos vindos da base de dados entram sempre como texto, nunca como HTML.
+  const classeElemento = e => e ? "elem el-" + e.toLowerCase() : "";
   function el(tag, props, ...filhos) {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(props || {})) {
@@ -199,6 +200,28 @@
           el("div", { class:"campo-ficha" }, el("span", { class:"faixa" }, rotulo), el("strong", {}, texto(d[chave]))))));
     }
     const caixa = (titulo, ...f) => el("section", {}, el("h2", {}, titulo), f);
+    function cartaoRitual(r) {
+      const nome = r.nome || "Ritual", elem = s.elementoDe(r);
+      const info = s.detalhesRitual?.[nome.replace(/ \((Conhecimento|Energia|Morte|Sangue)\)$/, "")];
+      // "Base. D(+2) … V(+5) …" separa-se em três blocos.
+      const partes = String(r.efeito || "").split(/(?=\b[DV]\(\+\d+\))/);
+      const forma = (letra, titulo, req) => {
+        const p = partes.find(x => x.startsWith(letra + "("));
+        if (!p) return null;
+        const m = /^[DV]\((\+\d+)\)\s*([\s\S]*)$/.exec(p.trim());
+        const exige = !req ? "" : " Requer " + [/\d/.test(req) ? req[0] + "º círculo" : "", req.includes("a") ? "afinidade" : ""].filter(Boolean).join(" e ") + ".";
+        return el("div", { class:"forma" }, el("h3", {}, titulo), el("p", {}, `(${m[1]} PE): ${m[2]}${exige}`));
+      };
+      const dado = (rotulo, v) => v ? el("div", {}, el("span", { class:"rotulo" }, rotulo), " " + v) : null;
+      return el("details", { class:"ritual " + classeElemento(elem) },
+        el("summary", {}, el("strong", {}, nome), el("span", { class:"etiquetas" },
+          elem ? el("span", { class:"tag" }, elem) : null,
+          r.circulo ? el("span", { class:"mu" }, r.circulo + "º círculo") : null,
+          r.custo ? el("b", {}, r.custo + " PE") : null)),
+        info ? el("div", { class:"dados" }, dado("Execução", info[0]), dado("Alcance", info[1]), dado(info[2], info[3]), dado("Duração", info[4]), dado("Resistência", info[5])) : null,
+        el("p", { class:"texto" }, partes.filter(x => !/^[DV]\(/.test(x)).join("").trim()),
+        forma("D", "Discente", info?.[6]), forma("V", "Verdadeiro", info?.[7]));
+    }
 
     function seccao(x) {
       if (x.pericias) {
@@ -214,9 +237,15 @@
         const linhas = (d[x.lista.k] || []).filter(l => x.lista.colunas.some(([k]) => tem(l[k])));
         if (!linhas.length) return null;
         const [[primeira], ...outras] = x.lista.colunas;
+        if (x.lista.k === "rituais") {
+          const numero = (rotulo, v) => el("div", { class:"numero" }, el("span", { class:"rotulo" }, rotulo), el("strong", {}, v));
+          return caixa(x.titulo,
+            el("div", { class:"numeros" }, numero("PE por turno", tem(d.peTurno) ? d.peTurno : "—"), s.dtRituais ? numero("DT dos rituais", s.dtRituais(d)) : null),
+            linhas.map(cartaoRitual));
+        }
         const usados = x.lista.k === "inventario" ? el("p", { class:"mu" }, "Espaços: " +
           linhas.reduce((t, l) => t + (Number(l.espaco) || 0), 0) + (tem(d.carga) ? " / " + d.carga : "")) : null;
-        return caixa(x.titulo, usados, linhas.map(l => el("div", { class:"item" }, el("strong", {}, l[primeira] || "—"),
+        return caixa(x.titulo, usados, linhas.map(l => el("div", { class:"item " + classeElemento(s.elementoDe?.(l)) }, el("strong", {}, l[primeira] || "—"),
           el("div", { class:"mu" }, outras.filter(([k]) => tem(l[k])).map(([k, label]) => label + ": " + l[k]).join(" · ")))));
       }
       const textos = x.campos.filter(c => c.tipo === "texto" && tem(d[c.k]));
@@ -281,7 +310,7 @@
       d[l.k] = d[l.k] || [];
       const caixa = el("div", {});
       const desenhar = () => caixa.replaceChildren(
-        ...d[l.k].map((linha, n) => el("div", { class:"reg" },
+        ...d[l.k].map((linha, n) => el("div", { class:"reg " + classeElemento(s.elementoDe?.(linha)) },
           l.colunas.map(([k, label, tipo]) => el("label", tipo === "texto" ? { class:"largo" } : {}, label,
             el(tipo === "texto" ? "textarea" : "input", { value: linha[k] ?? "", oninput: e => { linha[k] = e.target.value; mudou(); } }))),
           el("button", { type:"button", onclick: () => { if (confirm("Remover esta linha?")) { d[l.k].splice(n, 1); mudou(); desenhar(); } } }, "Remover"))),
@@ -316,8 +345,11 @@
         abas.forEach(b => b.className = b.dataset.k === aba ? "principal" : "");
         const q = semAcentos(procura.value.trim());
         const itens = bib.entradas.filter(x => (!aba || x.aba === aba) && semAcentos(x.nome).includes(q) && (!filtro?.value || x.categoria === filtro.value));
-        resultados.replaceChildren(...(itens.length ? itens.map(x =>
-          el("button", { type:"button", class:"cartao", onclick: () => juntar(x) }, el("strong", {}, x.nome), el("div", { class:"mu" }, x.sub)))
+        resultados.replaceChildren(...(itens.length ? itens.map(x => {
+            const elem = x.elemento || s.elementoDe?.(Object.values(x.add)[0]) || "";
+            return el("button", { type:"button", class:"cartao " + classeElemento(elem), onclick: () => juntar(x) },
+              el("strong", {}, x.nome), elem ? el("span", { class:"tag" }, elem) : null, el("div", { class:"mu" }, x.sub));
+          })
           : [el("p", { class:"mu" }, "Sem resultados.")]));
       }
       janela.append(el("div", { class:"janela-corpo" },

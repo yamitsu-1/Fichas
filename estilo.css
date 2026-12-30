@@ -59,3 +59,19 @@ footer{max-width:820px;margin:-80px auto 0;padding:0 16px calc(110px + env(safe-
 .janela-corpo{max-width:820px;margin:0 auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom))}
 .aviso{position:sticky;top:0;background:var(--bg);padding:6px 0;margin:0;min-height:1.6em}
 .reg .largo textarea{min-height:90px}
+.el-conhecimento{--ec:#d6a62a;--et:#1c1500}.el-energia{--ec:#9b45f5;--et:#fff}.el-morte{--ec:#77767f;--et:#fff}.el-sangue{--ec:#d0312d;--et:#fff}.el-medo{--ec:#cfccd8;--et:#111}
+.cartao.elem,.ritual.elem,.item.elem,.reg.elem{border:1px solid var(--ec);border-left-width:5px;border-radius:10px;background:linear-gradient(110deg,var(--card) 50%,color-mix(in srgb,var(--ec) 24%,var(--card)));color:var(--tx)}
+.item.elem,.reg.elem{padding:8px 10px;margin:8px 0}
+.tag{display:inline-block;background:var(--ec);color:var(--et);border-radius:5px;padding:1px 8px;margin-left:6px;font-size:.72rem;font-weight:700;text-transform:uppercase}
+.el-morte .tag{background:#000;box-shadow:0 0 0 1px var(--ec)}
+.ritual{border:1px solid var(--bd);border-radius:10px;margin:10px 0;padding:0 12px}
+.ritual summary{cursor:pointer;padding:12px 0;list-style:none;position:relative;padding-right:24px}
+.ritual summary::-webkit-details-marker{display:none}
+.ritual summary::after{content:"▾";position:absolute;right:0;top:12px}.ritual[open] summary::after{content:"▴"}
+.ritual summary strong{display:block;font-size:1.05rem}
+.etiquetas{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:4px}.etiquetas .tag{margin:0}
+.dados{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px 12px;border-top:1px solid var(--bd);padding:10px 0}
+.rotulo{font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--mu);font-weight:700}
+.ritual>.texto{padding-bottom:10px}
+.forma{border-top:1px dashed var(--bd);padding:8px 0}.forma h3{margin:0 0 4px;font-size:.75rem;text-transform:uppercase;letter-spacing:.1em;color:var(--ec,var(--ac))}.forma p{margin:0}
+.numeros{display:grid;grid-template-columns:1fr 1fr;gap:8px}.numero{border:1px solid var(--bd);border-radius:10px;padding:8px 12px}.numero span{display:block}.numero strong{font-size:1.5rem}
