@@ -1,7 +1,7 @@
 (function () {
   const app = document.getElementById("app");
   const cfg = window.CONFIG || {};
-  let db, user = null, mestre = false, porGravar = false;
+  let db, user = null, mestre = false, porGravar = false, separador = 0;
 
   // Os textos vindos da base de dados entram sempre como texto, nunca como HTML.
   const classeElemento = e => e ? "elem el-" + e.toLowerCase() : "";
@@ -105,6 +105,7 @@
       el("button", { onclick: lista }, "Tentar de novo"));
     ecra(cabeca,
       el("div", { class:"linha" }, el("button", { class:"principal", onclick: criar }, "Nova ficha"),
+        mestre ? el("button", { onclick: painel }, "Painel do mestre") : null,
         mestre ? el("button", { onclick: aparencia }, "Aparência") : null),
       data.length ? data.map(f => {
         const s = window.SISTEMAS[f.sistema];
@@ -112,6 +113,42 @@
           el("strong", {}, (s && f.dados[s.campoNome]) || "Sem nome"),
           el("div", { class:"mu" }, [s ? s.resumo(f.dados) : "Sistema não instalado", mestre ? f.dono_email : ""].filter(Boolean).join(" · ")));
       }) : el("p", { class:"mu" }, "Ainda não há fichas."));
+  }
+
+  // Todas as fichas num só ecrã, atualizado sozinho.
+  function painel() {
+    const grelha = el("div", {}), aviso = el("p", { class:"mu", role:"status" }, "A carregar…");
+    ecra(el("div", { class:"linha" }, el("button", { onclick: lista }, "‹ Fichas"), el("span", { class:"mu" }, "Atualiza a cada 8 s")),
+      el("h1", {}, "Painel do mestre"), aviso, grelha);
+    const cartao = f => {
+      const s = window.SISTEMAS[f.sistema];
+      if (!s) return null;
+      const d = f.dados, tem = v => v !== undefined && v !== null && v !== "";
+      const estados = s.estados?.(d) || [];
+      return el("button", { class:"cartao" + (estados.some(e => e.grave) ? " grave" : ""), onclick: () => ver(f) },
+        el("strong", {}, d[s.campoNome] || "Sem nome"),
+        el("div", { class:"mu" }, [d.jogador, s.resumo(d)].filter(Boolean).join(" · ")),
+        el("div", { class:"barras" }, s.vista.recursos.map(([label, k, kMax]) => {
+          const max = Number(d[kMax]) || 0, v = tem(d[k]) ? Number(d[k]) : max;
+          return el("div", { class:"barra-recurso " + k }, el("span", {}, label),
+            el("div", {}, el("i", { style:`width:${max ? Math.max(0, Math.min(100, v / max * 100)) : 0}%` })),
+            el("b", {}, max ? v + "/" + max : "—"));
+        })),
+        estados.length ? el("div", { class:"estados" }, estados.map(e => el("span", { class: e.grave ? "grave" : "" }, e.texto))) : null);
+    };
+    (async function atualizar() {
+      if (!document.hidden) {
+        const { data, error } = await db.from("fichas").select("*");
+        if (!grelha.isConnected) return;
+        if (error) aviso.textContent = "Sem ligação: " + error.message;
+        else {
+          const nome = f => String(f.dados.nome || "");
+          aviso.textContent = data.length ? "" : "Ainda não há fichas.";
+          grelha.replaceChildren(...data.sort((a, b) => nome(a).localeCompare(nome(b))).map(cartao).filter(Boolean));
+        }
+      }
+      setTimeout(() => { if (grelha.isConnected) atualizar(); }, 8000);
+    })();
   }
 
   async function criar() {
@@ -138,7 +175,7 @@
         porGravar = false;
         const { data, error } = await db.from("fichas").update({ dados: d }).eq("id", ficha.id).eq("versao", ficha.versao).select();
         if (error) { porGravar = true; msg.textContent = "Erro ao gravar: " + error.message; return true; }
-        if (!data.length) { msg.textContent = "Não gravado: a ficha mudou noutro dispositivo. Volta às fichas e abre-a de novo."; return false; }
+        if (!data.length) { msg.textContent = "Não gravado: a ficha mudou noutro dispositivo. Volta às fichas e abre-a de novo."; alert(msg.textContent); return false; }
         ficha.versao = data[0].versao; ficha.dados = data[0].dados;
         msg.textContent = porGravar ? "A gravar…" : "Gravado";
         return true;
@@ -152,17 +189,43 @@
       destino();
     }
 
+    const mostradores = {};
+    const avisos = el("div", { class:"estados", "aria-live":"polite" });
+    const verEstados = () => avisos.replaceChildren(...(s.estados?.(d) || []).map(e => el("span", { class: e.grave ? "grave" : "" }, e.texto)));
+    function agendar() { porGravar = true; msg.textContent = "A gravar…"; clearTimeout(espera); espera = setTimeout(gravarJa, 700); }
+
+    let fecharAviso = null;
+    function avisar(texto, anular) {
+      document.querySelector(".toast")?.remove();
+      const t = el("div", { class:"barra toast", role:"status" }, el("span", {}, texto),
+        anular ? el("button", { onclick: () => { anular(); t.remove(); } }, "Anular") : null);
+      document.body.append(t);
+      clearTimeout(fecharAviso); fecharAviso = setTimeout(() => t.remove(), 7000);
+    }
+    function usar(nome, custo) {
+      const [k, kMax, sigla] = s.esforco;
+      const atual = tem(d[k]) ? Number(d[k]) : tem(d[kMax]) ? Number(d[kMax]) : null;
+      if (atual === null) return avisar("Define primeiro o máximo de " + sigla + " em Editar.");
+      if (atual < custo) return avisar(`${sigla} insuficientes: tens ${atual}, precisas de ${custo}.`);
+      const limite = s.limitePE?.(d) || 0;
+      if (limite && custo > limite && !confirm(`Passa o limite de ${limite} ${sigla} por turno. Usar mesmo assim?`)) return;
+      const mudar = n => { d[k] = (tem(d[k]) ? Number(d[k]) : Number(d[kMax])) + n; mostradores[k]?.(); verEstados(); agendar(); };
+      mudar(-custo);
+      avisar(`${nome}: −${custo} ${sigla} (ficam ${d[k]})`, () => mudar(custo));
+    }
+    // Botões dentro do cabeçalho de um cartão não o abrem nem fecham.
+    const botoesUsar = (nome, custos) => custos.length ? el("div", { class:"usar" }, custos.map(([rotulo, c]) =>
+      el("button", { type:"button", onclick: e => { e.preventDefault(); e.stopPropagation(); usar(nome, c); } }, rotulo))) : null;
+
     function recurso([label, k, kMax, nome]) {
       const atual = () => tem(d[k]) ? Number(d[k]) : tem(d[kMax]) ? Number(d[kMax]) : null;
       const valor = el("strong", {});
       const mostrar = () => valor.textContent = (atual() ?? "—") + (tem(d[kMax]) ? " / " + d[kMax] : "");
       const mexer = n => () => {
         if (atual() === null) { msg.textContent = "Define primeiro o máximo em Editar."; return; }
-        d[k] = Math.max(0, atual() + n); porGravar = true; mostrar();
-        msg.textContent = "A gravar…";
-        clearTimeout(espera); espera = setTimeout(gravarJa, 700);
+        d[k] = Math.max(0, atual() + n); mostrar(); verEstados(); agendar();
       };
-      mostrar();
+      mostrar(); mostradores[k] = mostrar;
       return el("div", { class:"recurso " + k },
         el("div", { class:"faixa" }, el("b", {}, label), el("span", {}, nome)),
         el("div", { class:"controlo" },
@@ -213,18 +276,24 @@
         return el("div", { class:"forma" }, el("h3", {}, titulo), el("p", {}, `(${m[1]} PE): ${m[2]}${exige}`));
       };
       const dado = (rotulo, v) => v ? el("div", {}, el("span", { class:"rotulo" }, rotulo), " " + v) : null;
+      const base = parseInt(r.custo, 10);
+      const custos = base > 0 ? [[`Usar (${base} PE)`, base], ...[["D","Discente"],["V","Verdadeiro"]].flatMap(([letra, rotulo]) => {
+        const m = partes.map(p => new RegExp("^" + letra + "\\(\\+(\\d+)").exec(p)).find(Boolean);
+        return m ? [[`${rotulo} (${base + Number(m[1])} PE)`, base + Number(m[1])]] : [];
+      })] : [];
       return el("details", { class:"ritual " + classeElemento(elem) },
         el("summary", {}, el("strong", {}, nome), el("span", { class:"etiquetas" },
           elem ? el("span", { class:"tag" }, elem) : null,
           r.circulo ? el("span", { class:"mu" }, r.circulo + "º círculo") : null,
-          r.custo ? el("b", {}, r.custo + " PE") : null)),
+          r.custo ? el("b", {}, r.custo + " PE") : null), botoesUsar(nome, custos)),
         info ? el("div", { class:"dados" }, dado("Execução", info[0]), dado("Alcance", info[1]), dado(info[2], info[3]), dado("Duração", info[4]), dado("Resistência", info[5])) : null,
         el("p", { class:"texto" }, partes.filter(x => !/^[DV]\(/.test(x)).join("").trim()),
         forma("D", "Discente", info?.[6]), forma("V", "Verdadeiro", info?.[7]));
     }
 
     const habilidade = h => el("details", { class:"ritual" },
-      el("summary", {}, el("strong", {}, h.nome || "—"), h.fonte ? el("span", { class:"mu" }, h.fonte) : null),
+      el("summary", {}, el("strong", {}, h.nome || "—"), h.fonte ? el("span", { class:"mu" }, h.fonte) : null,
+        botoesUsar(h.nome || "Habilidade", (s.custos?.(h) || []).map(c => [`Usar (${c} PE)`, c]))),
       h.efeito ? el("p", { class:"texto" }, h.efeito) : null);
     function seccao(x) {
       if (x.habilidades) {
@@ -253,7 +322,8 @@
         const usados = x.lista.k === "inventario" ? el("p", { class:"mu" }, "Espaços: " +
           linhas.reduce((t, l) => t + (Number(l.espaco) || 0), 0) + (tem(d.carga) ? " / " + d.carga : "")) : null;
         return caixa(x.titulo, usados, linhas.map(l => el("div", { class:"item " + classeElemento(s.elementoDe?.(l)) }, el("strong", {}, l[primeira] || "—"),
-          el("div", { class:"mu" }, outras.filter(([k]) => tem(l[k])).map(([k, label]) => label + ": " + l[k]).join(" · ")))));
+          el("div", { class:"mu" }, outras.filter(([k]) => tem(l[k])).map(([k, label]) => label + ": " + l[k]).join(" · ")),
+          x.lista.k === "poderes" ? botoesUsar(l.nome, (s.custos?.(l) || []).map(c => [`Usar (${c} PE)`, c])) : null)));
       }
       const textos = x.campos.filter(c => c.tipo === "texto" && tem(d[c.k]));
       return textos.length ? caixa(x.titulo, textos.map(c => el("p", { class:"texto" }, d[c.k]))) : null;
@@ -263,15 +333,29 @@
       .filter(([, k]) => tem(d[k])).map(([label, k]) => label + ": " + d[k])
       .concat(s.bonusPoderes?.(d).resistencias || []).join(" · ");
 
+    const abas = (s.vista.separadores || []).map(([nome, titulos]) => {
+      const conteudo = s.seccoes.filter(x => titulos.includes(x.titulo)).map(seccao).filter(Boolean);
+      if (nome === "Combate") conteudo.unshift(defesas());
+      return [nome, el("div", { role:"tabpanel" }, conteudo.length ? conteudo : el("p", { class:"mu centro" }, "Nada aqui ainda."))];
+    });
+    const botoes = abas.map(([nome], i) => el("button", { type:"button", role:"tab", onclick: () => mostrarAba(i) }, nome));
+    function mostrarAba(i) {
+      separador = i;
+      abas.forEach(([, painelAba], j) => { painelAba.hidden = j !== i; botoes[j].setAttribute("aria-selected", j === i); });
+    }
+    mostrarAba(Math.min(separador, abas.length - 1));
+    verEstados();
+
     ecra(el("div", { class:"linha" },
         el("button", { onclick: () => sair(lista) }, "‹ Fichas"),
         el("button", { class:"principal", onclick: () => sair(() => abrir(ficha)) }, "Editar")),
       el("h1", {}, d[s.campoNome] || "Sem nome"),
       el("p", { class:"mu" }, [s.resumo(d), extra].filter(Boolean).join(" · ")),
       roda(s.vista.roda),
+      avisos,
       s.vista.recursos.map(recurso), msg,
-      defesas(),
-      s.seccoes.map(seccao));
+      el("div", { class:"abas", role:"tablist" }, botoes),
+      abas.map(a => a[1]));
   }
 
   function abrir(ficha) {

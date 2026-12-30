@@ -189,6 +189,7 @@
     // O que aparece no modo de consulta.
     vista: {
       recursos: [["PV","pv","pvMax","Pontos de vida"],["PE","pe","peMax","Pontos de esforço"],["SAN","san","sanMax","Sanidade"]],
+      separadores: [["Combate",["Ataques"]],["Perícias",["Perícias"]],["Habilidades",["Habilidades","Outras habilidades","Poderes paranormais"]],["Rituais",["Rituais"]],["Inventário",["Inventário","Notas"]]],
       // Pela ordem em que ficam na roda, a começar no topo e no sentido dos ponteiros.
       roda: [["agi","AGI","Agilidade"],["int","INT","Intelecto"],["vig","VIG","Vigor"],["pre","PRE","Presença"],["for","FOR","Força"]],
       escudo: ["Defesa","defesa", d => "= 10 + AGI " + (d.agi ?? 0) + " + equip. " + (d.defBonus || 0) +
@@ -506,6 +507,29 @@
     // DT dos rituais = 10 + limite de PE por turno + Presença.
     dtRituais: d => { const b = bonusPoderes(d), lim = num(d.peTurno) ? num(d.peTurno) - b.limite : nivelNex(d); return 10 + lim + num(d.pre) + b.dt; },
     automaticas,
+    // Recurso gasto pelo botão "Usar" e avisos de estado.
+    esforco: ["pe","peMax","PE"],
+    limitePE: d => num(d.peTurno) ? num(d.peTurno) + bonusPoderes(d).limiteRitual : 0,
+    estados(d) {
+      const out = [], tem = v => v !== undefined && v !== null && v !== "";
+      const ver = (k, max, zero, metade) => {
+        if (!tem(d[max]) || !num(d[max])) return;
+        const v = num(tem(d[k]) ? d[k] : d[max]);
+        if (v <= 0) out.push({ texto: zero, grave:true });
+        else if (metade && v <= num(d[max]) / 2) out.push({ texto: metade });
+      };
+      ver("pv","pvMax","A morrer","Machucado");
+      ver("san","sanMax","Enlouquecendo","Perturbado");
+      ver("pe","peMax","Sem PE");
+      return out;
+    },
+    // Custos em PE que aparecem no texto de uma habilidade.
+    custos(h) {
+      const t = String(h.efeito || "");
+      const achados = [...new Set([...t.matchAll(/(?<![\d+−d-])(\d+) PE(?! temporários| por)/g)].map(m => Number(m[1])))];
+      if (["Ataque Especial","Perito"].includes(h.nome) && achados.length) return Array.from({ length: achados[0] - 1 }, (_, i) => i + 2);
+      return achados;
+    },
     periciasOrigem: nome => ORIGENS[achar(ORIGENS, nome)]?.[0] || [],
     seccoes: [
       { titulo:"Agente", campos:[
