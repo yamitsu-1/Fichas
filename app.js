@@ -223,12 +223,19 @@
         forma("D", "Discente", info?.[6]), forma("V", "Verdadeiro", info?.[7]));
     }
 
+    const habilidade = h => el("details", { class:"ritual" },
+      el("summary", {}, el("strong", {}, h.nome || "—"), h.fonte ? el("span", { class:"mu" }, h.fonte) : null),
+      h.efeito ? el("p", { class:"texto" }, h.efeito) : null);
     function seccao(x) {
+      if (x.habilidades) {
+        const todas = [...s.automaticas(d), ...(d.habs || []).filter(h => tem(h.nome) || tem(h.efeito))];
+        return todas.length ? caixa(x.titulo, todas.map(habilidade)) : null;
+      }
       if (x.pericias) {
         const linha = ([nome, atr]) => el("div", { class:"item linha" },
           el("span", {}, nome, el("span", { class:"mu" }, " " + x.pericias.atributos[atr] + " " + (d[atr] ?? "—"))),
-          el("strong", {}, "+" + s.totalPericia((d.pericias || {})[nome])));
-        const boas = x.pericias.lista.filter(([n]) => s.totalPericia((d.pericias || {})[n]) !== 0);
+          el("strong", {}, "+" + s.totalPericia((d.pericias || {})[nome], nome, d)));
+        const boas = x.pericias.lista.filter(([n]) => s.totalPericia((d.pericias || {})[n], n, d) !== 0);
         const resto = x.pericias.lista.filter(p => !boas.includes(p));
         return caixa(x.titulo, boas.map(linha),
           el("details", {}, el("summary", {}, boas.length ? "Restantes perícias" : "Todas as perícias"), resto.map(linha)));
@@ -240,7 +247,7 @@
         if (x.lista.k === "rituais") {
           const numero = (rotulo, v) => el("div", { class:"numero" }, el("span", { class:"rotulo" }, rotulo), el("strong", {}, v));
           return caixa(x.titulo,
-            el("div", { class:"numeros" }, numero("PE por turno", tem(d.peTurno) ? d.peTurno : "—"), s.dtRituais ? numero("DT dos rituais", s.dtRituais(d)) : null),
+            el("div", { class:"numeros" }, numero("PE por turno", tem(d.peTurno) ? Number(d.peTurno) + (s.bonusPoderes?.(d).limiteRitual || 0) : "—"), s.dtRituais ? numero("DT dos rituais", s.dtRituais(d)) : null),
             linhas.map(cartaoRitual));
         }
         const usados = x.lista.k === "inventario" ? el("p", { class:"mu" }, "Espaços: " +
@@ -253,7 +260,8 @@
     }
 
     const extra = [["Jogador","jogador"],["Origem","origem"],["Trilha","trilha"],["Resistências","resistencias"]]
-      .filter(([, k]) => tem(d[k])).map(([label, k]) => label + ": " + d[k]).join(" · ");
+      .filter(([, k]) => tem(d[k])).map(([label, k]) => label + ": " + d[k])
+      .concat(s.bonusPoderes?.(d).resistencias || []).join(" · ");
 
     ecra(el("div", { class:"linha" },
         el("button", { onclick: () => sair(lista) }, "‹ Fichas"),
@@ -275,14 +283,41 @@
     const msg = el("div", { id:"msg", role:"status" });
     const inputs = {};
     const redesenhos = {};
+    const totais = [];
+    // Soma ou tira só a diferença que os poderes fazem, para não apagar valores mudados à mão.
+    function comPoderes(mudar) {
+      const antes = s.calcular(d).valores;
+      mudar();
+      const depois = s.calcular(d).valores;
+      if (antes && depois) for (const [k, v] of Object.entries(depois)) {
+        const dif = Number(v) - Number(antes[k]);
+        if (!dif || v === "" || antes[k] === "" || d[k] === undefined || d[k] === "") continue;
+        d[k] = Number(d[k]) + dif;
+        if (inputs[k]) inputs[k].value = d[k];
+      }
+      totais.forEach(f => f());
+    }
     const mudou = () => { porGravar = true; revisao++; msg.textContent = "Alterações por gravar"; };
 
     function campo(c) {
       const attrs = { id:"c_" + c.k, value: d[c.k] ?? "",
-        oninput: e => { d[c.k] = c.tipo === "numero" && e.target.value !== "" ? Number(e.target.value) : e.target.value; mudou(); } };
+        oninput: e => {
+          const aplicar = () => { d[c.k] = c.tipo === "numero" && e.target.value !== "" ? Number(e.target.value) : e.target.value; };
+          if (c.k === "origem" || c.k === "trilha") comPoderes(() => {
+            aplicar();
+            if (c.k === "origem") for (const nome of s.periciasOrigem?.(d.origem) || []) {
+              const p = ((d.pericias = d.pericias || {})[nome] = d.pericias[nome] || {});
+              if (!p.grau || p.grau === "Destreinado") p.grau = "Treinado";
+            }
+          });
+          else { aplicar(); if (c.k === "nex" || c.k === "classe") totais.forEach(f => f()); }
+          mudou();
+        } };
       let i;
       if (c.tipo === "escolha") {
-        i = el("select", { id:attrs.id, onchange: attrs.oninput }, el("option", { value:"" }, "—"), c.opcoes.map(o => el("option", { value:o }, o)));
+        i = el("select", { id:attrs.id, onchange: attrs.oninput }, el("option", { value:"" }, "—"),
+          // um valor escrito à mão antes continua disponível
+          (d[c.k] && !c.opcoes.includes(d[c.k]) ? [d[c.k], ...c.opcoes] : c.opcoes).map(o => el("option", { value:o }, o)));
         i.value = d[c.k] ?? "";
       } else if (c.tipo === "texto") i = el("textarea", attrs);
       else i = el("input", { ...attrs, type: c.tipo === "numero" ? "number" : "text" });
@@ -290,14 +325,24 @@
       return el("div", { class: c.tipo === "texto" ? "largo" : "" }, el("label", { for:attrs.id }, c.label), i);
     }
 
+    function automaticasEdicao() {
+      const caixa = el("div", {});
+      const desenhar = () => caixa.replaceChildren(...s.automaticas(d).map(h => el("p", { class:"mu" }, el("strong", {}, h.nome), " · " + h.fonte + " (automática)")));
+      desenhar(); totais.push(desenhar);
+      return caixa;
+    }
+
     function pericias(p) {
       d.pericias = d.pericias || {};
       return p.lista.map(([nome, atr]) => {
         const v = () => d.pericias[nome] || (d.pericias[nome] = {});
-        const total = el("strong", {}, "+" + s.totalPericia(d.pericias[nome]));
-        const muda = () => { total.textContent = "+" + s.totalPericia(d.pericias[nome]); mudou(); };
+        const total = el("strong", {}, "+" + s.totalPericia(d.pericias[nome], nome, d));
+        const atualiza = () => { total.textContent = "+" + s.totalPericia(d.pericias[nome], nome, d); };
+        totais.push(atualiza);
+        const muda = () => { atualiza(); mudou(); };
         const grau = el("select", { "aria-label":"Grau de " + nome, onchange: e => { v().grau = e.target.value; muda(); } },
           p.graus.map(g => el("option", { value:g }, g)));
+        totais.push(() => { grau.value = d.pericias[nome]?.grau || p.graus[0]; });
         grau.value = d.pericias[nome]?.grau || p.graus[0];
         const outros = el("input", { type:"number", placeholder:"+0", "aria-label":"Outros bónus de " + nome,
           value: d.pericias[nome]?.outros ?? "", oninput: e => { v().outros = e.target.value; muda(); } });
@@ -311,15 +356,51 @@
       const caixa = el("div", {});
       const desenhar = () => caixa.replaceChildren(
         ...d[l.k].map((linha, n) => el("div", { class:"reg " + classeElemento(s.elementoDe?.(linha)) },
-          l.colunas.map(([k, label, tipo]) => el("label", tipo === "texto" ? { class:"largo" } : {}, label,
-            el(tipo === "texto" ? "textarea" : "input", { value: linha[k] ?? "", oninput: e => { linha[k] = e.target.value; mudou(); } }))),
-          el("button", { type:"button", onclick: () => { if (confirm("Remover esta linha?")) { d[l.k].splice(n, 1); mudou(); desenhar(); } } }, "Remover"))),
+          l.colunas.map(([k, label, tipo]) => {
+            const escrever = v => {
+              const aplicar = () => { linha[k] = v; };
+              if (l.k === "poderes" || l.k === "habs") comPoderes(aplicar); else aplicar();
+              mudou();
+            };
+            if (tipo === "caixa") return el("label", { class:"marcar" },
+              el("input", { type:"checkbox", checked: !!linha[k], onchange: e => escrever(e.target.checked ? "sim" : "") }), label);
+            return el("label", tipo === "texto" ? { class:"largo" } : {}, label,
+              el(tipo === "texto" ? "textarea" : "input", { value: linha[k] ?? "", oninput: e => escrever(e.target.value),
+                onchange: () => { if (l.k === "ataques" && k === "nome" && paraInventario(linha.nome)) redesenhos.inventario?.(); } }));
+          }),
+          el("button", { type:"button", onclick: () => {
+            if (!confirm("Remover esta linha?")) return;
+            const tirar = () => d[l.k].splice(n, 1);
+            if (l.k === "poderes" || l.k === "habs") comPoderes(tirar); else tirar();
+            mudou(); desenhar();
+          } }, "Remover"))),
         el("p", {}, el("button", { type:"button", onclick: () => { d[l.k].push({}); mudou(); desenhar(); } }, "Adicionar")));
       desenhar();
       redesenhos[l.k] = desenhar;
+      if (l.k === "ataques" && s.bibliotecas?.inventario) {
+        const armas = s.bibliotecas.inventario;
+        return el("div", {}, el("p", { class:"temas" },
+          el("button", { type:"button", class:"principal", onclick: () => biblioteca("inventario", armas) }, "Biblioteca de armas"),
+          el("button", { type:"button", onclick: () => {
+            const n = (d.ataques || []).filter(a => paraInventario(a.nome)).length;
+            redesenhos.inventario?.();
+            msg.textContent = n ? "Armas copiadas para o inventário. Falta gravar." : "Essas armas já estão no inventário.";
+          } }, "Copiar armas para o inventário")), caixa);
+      }
       const bib = s.bibliotecas?.[l.k];
       return bib ? el("div", {},
         el("p", {}, el("button", { type:"button", class:"principal", onclick: () => biblioteca(l.k, bib) }, bib.titulo)), caixa) : caixa;
+    }
+
+    // Põe no inventário uma arma que só está nos ataques.
+    function paraInventario(nome) {
+      const limpo = String(nome || "").trim(), igual = t => String(t || "").trim().toLowerCase() === limpo.toLowerCase();
+      if (!limpo || igual("Coronhada") || (d.inventario || []).some(x => igual(x.item))) return false;
+      const conhecida = s.bibliotecas?.inventario?.entradas.find(x => x.add.inventario && igual(x.nome));
+      d.inventario = (d.inventario || []).filter(x => Object.values(x).some(v => v !== "" && v != null));
+      d.inventario.push(conhecida ? { ...conhecida.add.inventario } : { item:limpo, categoria:"", espaco:"" });
+      mudou();
+      return true;
     }
 
     function biblioteca(chave, bib) {
@@ -333,12 +414,15 @@
       const abas = bib.abas.map(([k, nome]) => el("button", { type:"button", "data-k":k, onclick: () => { aba = k; mostrar(); } }, nome));
       const janela = el("div", { class:"janela", role:"dialog", "aria-label":bib.titulo });
       function juntar(entrada) {
-        if (bib.unico && (d[chave] || []).some(l => l.nome === entrada.nome)) { aviso.textContent = entrada.nome + " já está na ficha."; return; }
-        for (const [destino, linha] of Object.entries(entrada.add)) {
-          d[destino] = (d[destino] || []).filter(l => Object.values(l).some(v => v !== "" && v != null));
-          d[destino].push({ ...linha });
-          redesenhos[destino]?.();
-        }
+        if (bib.unico && !entrada.repetivel && (d[chave] || []).some(l => l.nome === entrada.nome)) { aviso.textContent = entrada.nome + " já está na ficha."; return; }
+        const juntarLinhas = () => {
+          for (const [destino, linha] of Object.entries(entrada.add)) {
+            d[destino] = (d[destino] || []).filter(l => Object.values(l).some(v => v !== "" && v != null));
+            d[destino].push({ ...linha });
+            redesenhos[destino]?.();
+          }
+        };
+        if (entrada.add.poderes || entrada.add.habs) comPoderes(juntarLinhas); else juntarLinhas();
         mudou(); aviso.textContent = entrada.nome + " adicionado à ficha.";
       }
       function mostrar() {
@@ -415,7 +499,7 @@
     const voltar = () => { if (!porGravar || confirm("Sair sem gravar as alterações?")) lista(); };
     ecra(el("div", { class:"linha" }, el("button", { onclick: voltar }, "‹ Fichas"), el("button", { onclick: () => { if (!porGravar || confirm("Sair sem gravar as alterações?")) { porGravar = false; ver(ficha); } } }, "Ver ficha"), el("span", { class:"mu" }, s.nome)),
       s.seccoes.map(x => el("section", {}, el("h2", {}, x.titulo),
-        x.campos ? el("div", { class:"grelha" }, x.campos.map(campo)) : x.pericias ? pericias(x.pericias) : tabela(x.lista))),
+        x.habilidades ? [automaticasEdicao(), tabela(x.lista)] : x.campos ? el("div", { class:"grelha" }, x.campos.map(campo)) : x.pericias ? pericias(x.pericias) : tabela(x.lista))),
       partilha(),
       el("p", {}, el("button", { onclick: apagar }, "Apagar ficha")));
     document.body.append(el("div", { class:"barra" }, msg,

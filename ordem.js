@@ -18,6 +18,168 @@
   const TREINO = { "Destreinado":0, "Treinado":5, "Veterano":10, "Expert":15 };
   const num = v => Number.isFinite(Number(v)) ? Number(v) : 0;
 
+  // Origens: [perícias treinadas, poder, resumo]
+  const ORIGENS = {
+    "Acadêmico":[["Ciências","Investigação"],"Saber é Poder","Teste de Intelecto: 2 PE para +5."],
+    "Agente de Saúde":[["Intuição","Medicina"],"Técnica Medicinal","Ao curar alguém, somas o Intelecto aos PV curados."],
+    "Amnésico":[[],"Vislumbres do Passado","1x por sessão, Intelecto (DT 10) para reconhecer pessoas ou lugares; se passares, 1d4 PE temporários. Perícias: duas à escolha do mestre."],
+    "Artista":[["Artes","Enganação"],"Magnum Opus","1x por missão alguém reconhece-te: +5 em testes de Presença contra essa pessoa."],
+    "Atleta":[["Acrobacia","Atletismo"],"110%","Perícia de Força ou Agilidade (exceto Luta e Pontaria): 2 PE para +5."],
+    "Chef":[["Fortitude","Profissão"],"Ingrediente Secreto","No interlúdio cozinhas um prato especial: quem comer recebe o benefício de dois pratos."],
+    "Criminoso":[["Crime","Furtividade"],"O Crime Compensa","No fim da missão guardas um item achado; na próxima não conta para o limite de itens."],
+    "Cultista Arrependido":[["Ocultismo","Religião"],"Traços do Outro Lado","Um poder paranormal à escolha; começas com metade da Sanidade da classe."],
+    "Desgarrado":[["Fortitude","Sobrevivência"],"Calejado","+1 PV por cada 5% de NEX."],
+    "Engenheiro":[["Profissão","Tecnologia"],"Ferramenta Favorita","Um item (não arma) conta como uma categoria abaixo."],
+    "Executivo":[["Diplomacia","Profissão"],"Processo Otimizado","Teste estendido ou rever documentos: 2 PE para +5."],
+    "Investigador":[["Investigação","Percepção"],"Faro para Pistas","1x por cena, ao procurar pistas: 1 PE para +5."],
+    "Lutador":[["Luta","Reflexos"],"Mão Pesada","+2 no dano corpo a corpo."],
+    "Magnata":[["Diplomacia","Pilotagem"],"Patrocinador da Ordem","Limite de crédito sempre um nível acima."],
+    "Mercenário":[["Iniciativa","Intimidação"],"Posição de Combate","No 1.º turno de cada cena de ação: 2 PE para uma ação de movimento extra."],
+    "Militar":[["Pontaria","Tática"],"Para Bellum","+2 no dano com armas de fogo."],
+    "Operário":[["Fortitude","Profissão"],"Ferramenta de Trabalho","Com uma arma simples ou tática ligada à profissão: +1 no ataque, dano e margem de ameaça."],
+    "Policial":[["Percepção","Pontaria"],"Patrulha","+2 em Defesa."],
+    "Religioso":[["Religião","Vontade"],"Acalentar","+5 em Religião para acalmar; a pessoa acalmada recebe 1d6 + Presença de SAN."],
+    "Servidor Público":[["Intuição","Vontade"],"Espírito Cívico","Ao ajudar num teste: 1 PE para dar +2 extra."],
+    "Teórico da Conspiração":[["Investigação","Ocultismo"],"Eu Já Sabia","Resistência a dano mental igual ao Intelecto."],
+    "T.I.":[["Investigação","Tecnologia"],"Motor de Busca","Com internet: 2 PE para trocar um teste de perícia por Tecnologia."],
+    "Trabalhador Rural":[["Adestramento","Sobrevivência"],"Desbravador","Adestramento ou Sobrevivência: 2 PE para +5. Terreno difícil não te atrasa."],
+    "Trambiqueiro":[["Crime","Enganação"],"Impostor","1x por cena: 2 PE para trocar um teste de perícia por Enganação."],
+    "Universitário":[["Atualidades","Investigação"],"Dedicação","+1 PE e mais 1 a cada NEX ímpar (15%, 25%…). Limite de PE por turno +1 (não muda a DT)."],
+    "Vítima":[["Reflexos","Vontade"],"Cicatrizes Psicológicas","+1 SAN por cada 5% de NEX."]
+  };
+  // Trilhas: [classe, poderes de NEX 10, 40, 65 e 99]
+  const TRILHAS = {
+    "Aniquilador":["Combatente",["A Favorita","Arma favorita: categoria reduzida em I."],["Técnica Secreta","Arma favorita reduz II. 2 PE por efeito no ataque: Amplo (alvo extra adjacente) ou Destruidor (multiplicador de crítico +1)."],["Técnica Sublime","Novos efeitos: Letal (margem de ameaça +2, até +5) e Perfurante (ignora 5 de resistência)."],["Máquina de Matar","Arma favorita reduz III, margem de ameaça +2 e mais um dado de dano."]],
+    "Comandante de Campo":["Combatente",["Inspirar Confiança","Reação e 2 PE: aliado em alcance curto repete um teste."],["Estrategista","Ação padrão e 1 PE por aliado (máx. Intelecto): ganham uma ação de movimento."],["Brecha na Guarda","1x por rodada, reação e 2 PE quando um aliado causa dano: ataque extra no mesmo inimigo. Alcances anteriores passam a médio."],["Oficial Comandante","Ação padrão e 5 PE: aliados em alcance médio ganham uma ação padrão."]],
+    "Guerreiro":["Combatente",["Técnica Letal","Margem de ameaça +2 em ataques corpo a corpo."],["Revidar","Ao bloquear: reação e 2 PE para contra-atacar."],["Força Opressora","Ao acertar corpo a corpo: 1 PE para derrubar ou empurrar como ação livre."],["Potência Máxima","Ataque Especial com armas corpo a corpo tem os bónus em dobro."]],
+    "Operações Especiais":["Combatente",["Iniciativa Aprimorada","+5 em Iniciativa e ação de movimento extra na 1.ª rodada."],["Ataque Extra","1x por rodada: 2 PE para um ataque adicional."],["Surto de Adrenalina","1x por rodada: 5 PE para uma ação padrão ou de movimento extra."],["Sempre Alerta","Ação padrão extra no início de cada combate."]],
+    "Tropa de Choque":["Combatente",["Casca Grossa","+1 PV por cada 5% de NEX; ao bloquear somas o Vigor à resistência."],["Cai Dentro","Reação e 1 PE quando atacam um aliado: Vontade (DT Vig) ou o inimigo ataca-te a ti."],["Duro de Matar","Reação e 2 PE: metade do dano não paranormal (em NEX 85% também paranormal)."],["Inquebrável","Machucado: +5 Defesa e RD 5. A morrer continuas a agir."]],
+    "Atirador de Elite":["Especialista",["Mira de Elite","Proficiência com armas de balas longas; somas Intelecto ao dano delas."],["Disparo Letal","Ao mirar: 1 PE para margem de ameaça +2 no próximo ataque."],["Disparo Impactante","Arma de fogo: 2 PE para fazer uma manobra em vez de dano."],["Atirar para Matar","Crítico com arma de fogo causa dano máximo."]],
+    "Infiltrador":["Especialista",["Ataque Furtivo","1x por rodada, alvo desprevenido ou flanqueado: 1 PE para +1d6 (2d6 em NEX 40, 3d6 em 65, 4d6 em 99)."],["Gatuno","+5 em Atletismo e Crime; escondes-te sem perder deslocamento."],["Assassinar","Movimento e 3 PE: dobras os dados do Ataque Furtivo contra o alvo, que pode cair (Fortitude DT Agi)."],["Sombra Fugaz","3 PE para ignorar a penalidade de Furtividade depois de uma ação chamativa."]],
+    "Médico de Campo":["Especialista",["Paramédico","Requer Medicina e kit. Ação padrão e 2 PE: cura 2d10 PV (+1d10 em NEX 40, 65 e 99, +1 PE por dado)."],["Equipe de Trauma","Ação padrão e 2 PE: tiras uma condição a um aliado adjacente."],["Resgate","Aproximas-te de um aliado ferido como ação livre; ao curá-lo ambos ganham +5 Defesa."],["Reanimação","1x por cena, ação completa e 10 PE: trazes alguém de volta à vida."]],
+    "Negociador":["Especialista",["Eloquência","Ação completa e 1 PE por alvo: ficam fascinados se vencerem as tuas palavras o teste."],["Discurso Motivador","Ação padrão e 4 PE: +1d20 em perícias para aliados (8 PE para +2d20 em NEX 65)."],["Eu Conheço um Cara","1x por missão pedes um favor aos teus contactos."],["Truque de Mestre","5 PE: imitas uma habilidade que viste um aliado usar na cena."]],
+    "Técnico":["Especialista",["Inventário Otimizado","Carga calculada com Força + Intelecto."],["Remendão","1 PE para consertar equipamento; equipamento geral reduz I categoria."],["Improvisar","Ação completa e 2 PE (+2 por categoria): crias um equipamento até ao fim da cena."],["Preparado para Tudo","3 PE por categoria: afinal tinhas o item na bolsa."]],
+    "Conduíte":["Ocultista",["Ampliar Ritual","+2 PE: aumenta o alcance um passo ou dobra a área."],["Acelerar Ritual","1x por rodada, +4 PE: ritual como ação livre."],["Anular Ritual","Pagas o custo do ritual e vences um teste de Ocultismo para o anular."],["Canalizar o Medo","Aprendes o ritual Canalizar o Medo."]],
+    "Flagelador":["Ocultista",["Poder do Flagelo","Podes pagar rituais com PV (2 PV por PE)."],["Abraçar a Dor","Reação e 2 PE: metade do dano não paranormal."],["Absorver Agonia","Ao deitar inimigos a 0 PV com ritual: PE temporários iguais ao círculo."],["Medo Tangível","Aprendes o ritual Medo Tangível."]],
+    "Graduado":["Ocultista",["Saber Ampliado","Aprendes um ritual extra de 1.º círculo e de cada novo círculo."],["Grimório Ritualístico","Grimório com rituais de 1.º/2.º círculo (quantidade igual ao Intelecto)."],["Rituais Eficientes","DT dos teus rituais +5."],["Conhecendo o Medo","Aprendes o ritual Conhecendo o Medo."]],
+    "Intuitivo":["Ocultista",["Mente Sã","+5 em testes de resistência contra efeitos paranormais."],["Presença Poderosa","Somas a Presença ao limite de PE por turno para rituais (não para a DT)."],["Inabalável","RD 10 a dano mental e paranormal."],["Presença do Medo","Aprendes o ritual Presença do Medo."]],
+    "Lâmina Paranormal":["Ocultista",["Lâmina Maldita","Aprendes Amaldiçoar Arma; podes atacar com Ocultismo usando essa arma."],["Gladiador Paranormal","Ao acertar corpo a corpo: 2 PE temporários (máx. por cena = limite de PE)."],["Conjuração Marcial","1x por rodada, 2 PE: ataque livre ao lançar um ritual de ação padrão."],["Lâmina do Medo","Aprendes o ritual Lâmina do Medo."]]
+  };
+  // Poderes de classe à escolha
+  const PODERES_CLASSE = {
+    Combatente:{
+      "Armamento Pesado":"Proficiência com armas pesadas. Requer For 2.",
+      "Artista Marcial":"Desarmado: 1d6 letal e ágil (1d8 em NEX 35, 1d10 em NEX 70).",
+      "Ataque de Oportunidade":"Reação e 1 PE quando um ser sai do espaço adjacente.",
+      "Combater com Duas Armas":"Dois ataques (uma arma leve), com −1d20 nos ataques. Requer Agi 3 e Luta ou Pontaria.",
+      "Combate Defensivo":"Ao agredir: −1d20 nos ataques e +5 Defesa. Requer Int 2.",
+      "Golpe Demolidor":"1 PE: dois dados extra ao quebrar ou atacar objetos. Requer For 2 e Luta.",
+      "Golpe Pesado":"Armas corpo a corpo causam mais um dado de dano.",
+      "Incansável":"1x por cena, 2 PE: ação de investigação extra usando Força ou Agilidade.",
+      "Presteza Atlética":"1 PE: facilitar investigação com Força ou Agilidade.",
+      "Proteção Pesada":"Proficiência com proteções pesadas. Requer NEX 30%.",
+      "Reflexos Defensivos":"+2 em Defesa e em testes de resistência. Requer Agi 2.",
+      "Saque Rápido":"Sacar ou guardar itens como ação livre. Requer Iniciativa.",
+      "Segurar o Gatilho":"Ao acertar com arma de fogo, mais ataques por 2 PE cumulativos. Requer NEX 60%.",
+      "Sentido Tático":"Movimento e 2 PE: Intelecto na Defesa e resistências até ao fim da cena. Requer Int 2, Percepção e Tática.",
+      "Tanque de Guerra":"Proteção pesada dá +2 de Defesa e RD. Requer Proteção Pesada.",
+      "Tiro Certeiro":"Arma de disparo: Agilidade no dano, sem penalidade em corpo a corpo. Requer Pontaria.",
+      "Tiro de Cobertura":"Ação padrão e 1 PE: Pontaria contra Vontade para prender o alvo (−5 nos ataques dele)."
+    },
+    Especialista:{
+      "Artista Marcial":"Desarmado: 1d6 letal e ágil (1d8 em NEX 35, 1d10 em NEX 70).",
+      "Balística Avançada":"Proficiência com armas de fogo táticas e +2 no dano com armas de fogo.",
+      "Conhecimento Aplicado":"2 PE: usar Intelecto numa perícia (exceto Luta e Pontaria). Requer Int 2.",
+      "Hacker":"+5 em Tecnologia para invadir sistemas. Requer Tecnologia.",
+      "Mãos Rápidas":"1 PE: teste de Crime como ação livre. Requer Agi 3 e Crime.",
+      "Mochila de Utilidades":"Um item (não arma) reduz uma categoria e 1 espaço.",
+      "Movimento Tático":"1 PE: ignoras terreno difícil e escalada. Requer Atletismo.",
+      "Na Trilha Certa":"Ao achar pistas, 1 PE para +1d20 no próximo teste (cumulativo).",
+      "Nerd":"1x por cena, 2 PE e Atualidades (DT 20): informação útil.",
+      "Ninja Urbano":"Proficiência com armas táticas (não de fogo) e +2 no dano corpo a corpo e de disparo.",
+      "Pensamento Ágil":"1x por rodada em investigação, 2 PE: procurar pistas outra vez.",
+      "Perito em Explosivos":"Intelecto na DT dos explosivos e podes poupar alvos.",
+      "Primeira Impressão":"+2d20 no 1.º teste social de cada cena."
+    },
+    Ocultista:{
+      "Camuflar Ocultismo":"Escondes símbolos; +2 PE para lançar ritual sem componentes nem gestos.",
+      "Criar Selo":"Fabricas selos de rituais (máximo igual à Presença).",
+      "Envolto em Mistério":"+5 em Enganação e Intimidação contra quem não sabe Ocultismo.",
+      "Especialista em Elemento":"DT +2 nos rituais do elemento escolhido.",
+      "Ferramentas Paranormais":"Item paranormal reduz I categoria e ativa sem PE.",
+      "Fluxo de Poder":"Manténs dois rituais sustentados com uma ação livre. Requer NEX 60%.",
+      "Guiado pelo Paranormal":"1x por cena, 2 PE: ação de investigação extra.",
+      "Identificação Paranormal":"+10 em Ocultismo para identificar criaturas, objetos e rituais.",
+      "Improvisar Componentes":"1x por cena, Investigação (DT 15): achas componentes ritualísticos.",
+      "Intuição Paranormal":"Intelecto ou Presença ao facilitar investigação.",
+      "Mestre em Elemento":"Rituais do elemento custam −1 PE. Requer Especialista nele e NEX 45%.",
+      "Ritual Potente":"Intelecto no dano ou cura dos rituais. Requer Int 2.",
+      "Ritual Predileto":"Um ritual conhecido custa −1 PE.",
+      "Tatuagem Ritualística":"Rituais pessoais em ti custam −1 PE."
+    }
+  };
+  const REPETIVEIS = {
+    "Transcender":"Ganhas um poder paranormal (adiciona-o nos Poderes paranormais), mas não ganhas SAN neste aumento de NEX.",
+    "Treinamento em Perícia":"Duas perícias sobem um grau (muda o grau nas Perícias)."
+  };
+  const SEM = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const achar = (tabela, nome) => Object.keys(tabela).find(k => SEM(k) === SEM(nome));
+
+  const nivelNex = d => { const n = num(d.nex); return n < 5 ? 0 : n >= 99 ? 20 : Math.floor(n / 5); };
+  // Habilidades que a ficha ganha sozinha pela origem, classe e trilha.
+  function automaticas(d) {
+    const out = [], nex = num(d.nex), o = achar(ORIGENS, d.origem), t = achar(TRILHAS, d.trilha);
+    const junta = (nome, fonte, efeito) => out.push({ nome, fonte, efeito });
+    if (o) junta(ORIGENS[o][1], "Origem: " + o, ORIGENS[o][2]);
+    const passo = nex >= 85 ? 4 : nex >= 55 ? 3 : nex >= 25 ? 2 : 1;
+    if (d.classe === "Combatente") junta("Ataque Especial", "Combatente", `Ao atacar: ${passo + 1} PE para +${passo * 5} (dividido entre ataque e dano).`);
+    if (d.classe === "Especialista") {
+      junta("Eclético", "Especialista", "2 PE: és treinado numa perícia para o teste." + (nex >= 75 ? " +4 PE: expert." : nex >= 40 ? " +2 PE: veterano." : ""));
+      junta("Perito", "Especialista", `Duas perícias treinadas à escolha: ${passo + 1} PE para +1d${4 + passo * 2}.`);
+    }
+    if (d.classe === "Ocultista") junta("Escolhido pelo Outro Lado", "Ocultista", `Lanças rituais até ao ${passo}.º círculo.`);
+    if (t) [10, 40, 65, 99].forEach((n, i) => { if (nex >= n) junta(TRILHAS[t][i + 1][0], `${t} · NEX ${n}%`, TRILHAS[t][i + 1][1]); });
+    return out;
+  }
+
+  // Bónus permanentes. Os que dependem da situação (cenas de ação, estar machucado…) ficam de fora.
+  function bonusPoderes(d) {
+    const b = { pv:0, pe:0, san:0, defesa:0, limite:0, limiteRitual:0, dt:0, carga:false, bloqueio:false, pericias:{}, resistencias:[] };
+    const mais = (nomes, v) => nomes.forEach(n => b.pericias[n] = (b.pericias[n] || 0) + v);
+    const nivel = nivelNex(d), classe = CLASSES[d.classe];
+    const vistos = new Set();
+    for (const p of [...automaticas(d), ...(d.habs || []), ...(d.poderes || [])]) {
+      const nome = String(p.nome || "").trim(), af = !!p.afinidade;
+      // Transcender conta cada vez: esse aumento de NEX não dá Sanidade.
+      if (nome === "Transcender") { if (classe) b.san -= classe.san[1]; continue; }
+      if (vistos.has(nome)) continue;
+      vistos.add(nome);
+      if (nome === "Precognição") { b.defesa += 2; mais(["Fortitude","Reflexos","Vontade"], 2); }
+      if (nome === "Reflexos Defensivos") { b.defesa += 2; mais(["Fortitude","Reflexos","Vontade"], 2); }
+      if (nome === "Patrulha") b.defesa += 2;
+      if (nome === "Sensitivo") mais(["Diplomacia","Intimidação","Intuição"], 5);
+      if (nome === "Visão do Oculto") mais(["Percepção"], 5);
+      if (nome === "Iniciativa Aprimorada") mais(["Iniciativa"], 5);
+      if (nome === "Gatuno") mais(["Atletismo","Crime"], 5);
+      if (nome === "Potencial Aprimorado") b.pe += nivel * (af ? 2 : 1);
+      if (nome === "Sangue de Ferro") { b.pv += nivel * 2; if (af) mais(["Fortitude"], 5); }
+      if (nome === "Calejado") b.pv += nivel;
+      if (nome === "Casca Grossa") { b.pv += nivel; b.bloqueio = true; }
+      if (nome === "Cicatrizes Psicológicas") b.san += nivel;
+      if (nome === "Traços do Outro Lado" && classe) b.san -= Math.floor(classe.san[0] / 2);
+      if (nome === "Dedicação" && nivel) { b.pe += 1 + Math.floor((nivel - 1) / 2); b.limite += 1; }
+      if (nome === "Presença Poderosa") b.limiteRitual += num(d.pre);
+      if (nome === "Rituais Eficientes") b.dt += 5;
+      if (nome === "Inventário Otimizado") b.carga = true;
+      if (nome === "Eu Já Sabia") b.resistencias.push("RD mental " + num(d.int));
+      if (nome === "Inabalável") b.resistencias.push("RD mental 10", "RD paranormal 10");
+      if (nome === "Mente Sã") b.resistencias.push("+5 em testes contra paranormal");
+      const r = /^Resistir a (.+)$/.exec(nome);
+      if (r) b.resistencias.push("RD " + r[1] + " " + (af ? 20 : 10));
+    }
+    return b;
+  }
+
   window.SISTEMAS = window.SISTEMAS || {};
   window.SISTEMAS.ordem = {
     nome: "Ordem Paranormal",
@@ -29,7 +191,8 @@
       recursos: [["PV","pv","pvMax","Pontos de vida"],["PE","pe","peMax","Pontos de esforço"],["SAN","san","sanMax","Sanidade"]],
       // Pela ordem em que ficam na roda, a começar no topo e no sentido dos ponteiros.
       roda: [["agi","AGI","Agilidade"],["int","INT","Intelecto"],["vig","VIG","Vigor"],["pre","PRE","Presença"],["for","FOR","Força"]],
-      escudo: ["Defesa","defesa", d => "= 10 + AGI " + (d.agi ?? 0) + " + equip. " + (d.defBonus || 0)],
+      escudo: ["Defesa","defesa", d => "= 10 + AGI " + (d.agi ?? 0) + " + equip. " + (d.defBonus || 0) +
+        (bonusPoderes(d).defesa ? " + poderes " + bonusPoderes(d).defesa : "")],
       valores: [["Esquiva","esquiva"],["Bloqueio","bloqueio"],["NEX %","nex"],["PE / rodada","peTurno"],["Desl. (m)","deslocamento"],["Carga","carga"]]
     },
     // Bibliotecas: a chave é a lista da ficha onde aparece o botão. "add" diz o que se acrescenta a cada lista.
@@ -127,6 +290,13 @@
         {"aba": "paranormal", "nome": "Scanner de manifestação paranormal de (Morte)", "categoria": "II", "sub": "1 PE por rodada: direção das manifestações. · cat. II · esp. 1", "add": {"inventario": {"item": "Scanner de manifestação paranormal de (Morte)", "categoria": "II", "espaco": "1"}}, "elemento": "Morte"},
         {"aba": "paranormal", "nome": "Scanner de manifestação paranormal de (Sangue)", "categoria": "II", "sub": "1 PE por rodada: direção das manifestações. · cat. II · esp. 1", "add": {"inventario": {"item": "Scanner de manifestação paranormal de (Sangue)", "categoria": "II", "espaco": "1"}}, "elemento": "Sangue"}
       ] },
+      habs: { titulo:"Biblioteca de habilidades", unico:true,
+        abas:[["Combatente","Combatente"],["Especialista","Especialista"],["Ocultista","Ocultista"],["Versatilidade","Versatilidade"]],
+        entradas:[
+          ...Object.entries(PODERES_CLASSE).flatMap(([classe, lista]) =>
+            Object.entries({ ...lista, ...REPETIVEIS }).map(([nome, efeito]) => ({ aba:classe, nome, categoria:classe, sub:efeito, repetivel: nome in REPETIVEIS, add:{ habs:{ nome, efeito } } }))),
+          ...Object.entries(TRILHAS).map(([trilha, t]) => ({ aba:"Versatilidade", nome:t[1][0], categoria:t[0], sub:`${t[0]} · ${trilha} — ${t[1][1]}`, add:{ habs:{ nome:t[1][0], efeito:t[1][1] } } }))
+        ] },
       poderes: { titulo:"Poderes paranormais", unico:true,
         abas:[["","Todos"],["Geral", "Geral"],["Conhecimento", "Conhecimento"],["Energia", "Energia"],["Morte", "Morte"],["Sangue", "Sangue"]],
         entradas:[
@@ -334,12 +504,14 @@
       "Vomitar Pestes":["padrão","médio","Efeito","1 enxame Grande","sustentada","Reflexos metade","",""],
       "Zerar Entropia":["padrão","curto","Alvo","1 pessoa","cena","Vontade parcial","4","4a"]},
     // DT dos rituais = 10 + limite de PE por turno + Presença.
-    dtRituais: d => { const n = num(d.nex), lim = num(d.peTurno) || (n >= 99 ? 20 : Math.floor(n / 5)); return 10 + lim + num(d.pre); },
+    dtRituais: d => { const b = bonusPoderes(d), lim = num(d.peTurno) ? num(d.peTurno) - b.limite : nivelNex(d); return 10 + lim + num(d.pre) + b.dt; },
+    automaticas,
+    periciasOrigem: nome => ORIGENS[achar(ORIGENS, nome)]?.[0] || [],
     seccoes: [
       { titulo:"Agente", campos:[
-        {k:"nome",label:"Nome"},{k:"jogador",label:"Jogador"},{k:"origem",label:"Origem"},
+        {k:"nome",label:"Nome"},{k:"jogador",label:"Jogador"},{k:"origem",label:"Origem",tipo:"escolha",opcoes:Object.keys(ORIGENS)},
         {k:"classe",label:"Classe",tipo:"escolha",opcoes:Object.keys(CLASSES)},
-        {k:"trilha",label:"Trilha"},{k:"nex",label:"NEX (%)",tipo:"numero"} ]},
+        {k:"trilha",label:"Trilha",tipo:"escolha",opcoes:Object.keys(TRILHAS)},{k:"nex",label:"NEX (%)",tipo:"numero"} ]},
       { titulo:"Atributos", campos: ATRIBUTOS.map(([k,label]) => ({k,label,tipo:"numero"})) },
       { titulo:"Estado", campos:[
         {k:"pv",label:"PV atuais",tipo:"numero"},{k:"pvMax",label:"PV máximos",tipo:"numero"},
@@ -352,8 +524,9 @@
         {k:"carga",label:"Carga máxima",tipo:"numero"},{k:"resistencias",label:"Resistências"} ]},
       { titulo:"Perícias", pericias: { lista:PERICIAS, graus:Object.keys(TREINO), atributos:Object.fromEntries(ATRIBUTOS) } },
       { titulo:"Ataques", lista:{ k:"ataques", colunas:[["nome","Arma"],["teste","Teste"],["dano","Dano"],["critico","Crítico"],["alcance","Alcance"]] } },
-      { titulo:"Habilidades e poderes", campos:[{k:"habilidades",label:"Habilidades",tipo:"texto"}] },
-      { titulo:"Poderes paranormais", lista:{ k:"poderes", colunas:[["nome","Poder"],["elemento","Elemento"],["efeito","Efeito","texto"]] } },
+      { titulo:"Habilidades", habilidades:true, lista:{ k:"habs", colunas:[["nome","Habilidade"],["efeito","Efeito","texto"]] } },
+      { titulo:"Outras habilidades", campos:[{k:"habilidades",label:"Texto livre",tipo:"texto"}] },
+      { titulo:"Poderes paranormais", lista:{ k:"poderes", colunas:[["nome","Poder"],["elemento","Elemento"],["efeito","Efeito","texto"],["afinidade","Com afinidade","caixa"]] } },
       { titulo:"Rituais", lista:{ k:"rituais", colunas:[["nome","Ritual"],["elemento","Elemento"],["circulo","Círculo"],["custo","PE"],["efeito","Efeito","texto"]] } },
       { titulo:"Inventário", lista:{ k:"inventario", colunas:[["item","Item"],["categoria","Categoria"],["espaco","Espaços"]] } },
       { titulo:"Notas", campos:[{k:"notas",label:"Notas",tipo:"texto"}] }
@@ -368,23 +541,25 @@
       const agi = num(d.agi), forca = num(d.for), pre = num(d.pre), vig = num(d.vig);
       const total = nome => {
         const p = (d.pericias || {})[nome] || {};
-        return (TREINO[p.grau] || 0) + num(p.outros);
+        return (TREINO[p.grau] || 0) + num(p.outros) + (b.pericias[nome] || 0);
       };
-      const defesa = 10 + agi + num(d.defBonus);
+      const b = bonusPoderes(d);
+      const defesa = 10 + agi + num(d.defBonus) + b.defesa;
       const reflexos = total("Reflexos"), fortitude = total("Fortitude");
       const treinado = n => (TREINO[((d.pericias || {})[n] || {}).grau] || 0) > 0;
       const valores = {
-        pvMax: c.pv[0] + vig + (nivel - 1) * (c.pv[1] + vig),
-        peMax: c.pe[0] + pre + (nivel - 1) * (c.pe[1] + pre),
-        sanMax: c.san[0] + (nivel - 1) * c.san[1],
-        peTurno: nivel,
+        pvMax: c.pv[0] + vig + (nivel - 1) * (c.pv[1] + vig) + b.pv,
+        peMax: c.pe[0] + pre + (nivel - 1) * (c.pe[1] + pre) + b.pe,
+        sanMax: c.san[0] + (nivel - 1) * c.san[1] + b.san,
+        peTurno: nivel + b.limite,
         defesa,
         esquiva: treinado("Reflexos") ? defesa + reflexos : "",
         bloqueio: treinado("Fortitude") ? fortitude : "",
-        carga: forca > 0 ? forca * 5 : 2
+        carga: (b.carga ? forca + num(d.int) : forca) > 0 ? (b.carga ? forca + num(d.int) : forca) * 5 : 2
       };
       return { valores };
     },
-    totalPericia: p => (TREINO[(p || {}).grau] || 0) + num((p || {}).outros)
+    bonusPoderes,
+    totalPericia: (p, nome, d) => (TREINO[(p || {}).grau] || 0) + num((p || {}).outros) + (d ? bonusPoderes(d).pericias[nome] || 0 : 0)
   };
 })();
