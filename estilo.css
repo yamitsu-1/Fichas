@@ -89,3 +89,4 @@ footer{max-width:820px;margin:-80px auto 0;padding:0 16px calc(110px + env(safe-
 .barras{margin-top:8px}.barra-recurso{display:grid;grid-template-columns:36px 1fr 64px;gap:8px;align-items:center;font-size:.85rem;margin:4px 0}
 .barra-recurso>div{height:10px;border-radius:5px;background:var(--bd);overflow:hidden}.barra-recurso i{display:block;height:100%}
 .barra-recurso.pv i{background:#b4232c}.barra-recurso.pe i{background:#c78a14}.barra-recurso.san i{background:#3566c4}.barra-recurso b{text-align:right}
+.ligacao{display:inline;padding:0 2px;border:0;background:none;color:var(--ac);text-decoration:underline;font:inherit}.ponto{padding-left:14px;margin:4px 0}

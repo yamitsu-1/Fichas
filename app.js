@@ -106,6 +106,8 @@
     ecra(cabeca,
       el("div", { class:"linha" }, el("button", { class:"principal", onclick: criar }, "Nova ficha"),
         mestre ? el("button", { onclick: painel }, "Painel do mestre") : null,
+        mestre ? el("button", { onclick: () => { location.href = "nexus.html"; } }, "Nexus") : null,
+        el("button", { onclick: diario }, "Campanha"),
         mestre ? el("button", { onclick: aparencia }, "Aparência") : null),
       data.length ? data.map(f => {
         const s = window.SISTEMAS[f.sistema];
@@ -149,6 +151,58 @@
       }
       setTimeout(() => { if (grelha.isConnected) atualizar(); }, 8000);
     })();
+  }
+
+  // O que o mestre revelou no Nexus. Só leitura.
+  async function diario() {
+    const cabeca = volta => el("div", { class:"linha" }, el("button", { onclick: volta }, volta === lista ? "‹ Fichas" : "‹ Campanha"),
+      volta === lista ? el("button", { onclick: diario }, "Atualizar") : null);
+    ecra(cabeca(lista), el("h1", {}, "Campanha"), el("p", { class:"mu" }, "A carregar…"));
+    const { data, error } = await db.from("nexus_revelado").select("dados").order("atualizado", { ascending:false });
+    if (error) return ecra(cabeca(lista), el("h1", {}, "Campanha"), el("p", {}, "Ainda não está disponível."));
+    const notas = data.map(x => x.dados);
+    const igual = t => String(t || "").trim().toLowerCase();
+
+    // Markdown simples; o texto entra sempre como texto, nunca como HTML.
+    const emLinha = t => String(t).split(/(\[\[[^\]]+\]\]|\*\*[^*]+\*\*|\*[^*]+\*)/).map(p => {
+      let m;
+      if ((m = /^\[\[([^|\]]+)(?:\|([^\]]*))?\]\]$/.exec(p))) {
+        const alvo = notas.find(n => igual(n.titulo) === igual(m[1]));
+        return alvo ? el("button", { type:"button", class:"ligacao", onclick: () => abrirNota(alvo) }, m[2] || m[1]) : m[2] || m[1];
+      }
+      if ((m = /^\*\*([^*]+)\*\*$/.exec(p))) return el("strong", {}, m[1]);
+      if ((m = /^\*([^*]+)\*$/.exec(p))) return el("em", {}, m[1]);
+      return p || null;
+    });
+    const bloco = t => String(t || "").split("\n").map(linha => {
+      let m;
+      if (!linha.trim()) return null;
+      if ((m = /^#{1,4}\s+(.*)$/.exec(linha))) return el("h3", {}, emLinha(m[1]));
+      if ((m = /^\s*[-*]\s+(?:\[[ xX]\]\s*)?(.*)$/.exec(linha))) return el("p", { class:"ponto" }, "• ", emLinha(m[1]));
+      return el("p", {}, emLinha(linha));
+    });
+    function abrirNota(n) {
+      ecra(cabeca(() => mostrar()), el("h1", {}, n.titulo),
+        el("p", { class:"mu" }, [n.categoria, ...(n.etiquetas || []).map(t => "#" + t)].join(" · ")),
+        n.campos?.length ? el("section", {}, n.campos.map(c => el("div", {}, el("h2", {}, c.nome), bloco(c.valor)))) : null,
+        n.texto?.trim() ? el("section", {}, bloco(n.texto)) : null);
+    }
+    function mostrar() {
+      const resultados = el("div", {});
+      const procura = el("input", { type:"search", placeholder:"Pesquisar…", "aria-label":"Pesquisar", oninput: () => filtrar() });
+      function filtrar() {
+        const q = igual(procura.value);
+        const vistas = notas.filter(n => igual([n.titulo, n.texto, ...(n.etiquetas || [])].join(" ")).includes(q));
+        const grupos = [...new Set(vistas.map(n => [n.campanha, n.categoria].filter(Boolean).join(" · ")))].sort();
+        resultados.replaceChildren(...grupos.flatMap(g => [el("h2", {}, g),
+          ...vistas.filter(n => [n.campanha, n.categoria].filter(Boolean).join(" · ") === g).sort((a, b) => a.titulo.localeCompare(b.titulo))
+            .map(n => el("button", { type:"button", class:"cartao", onclick: () => abrirNota(n) }, el("strong", {}, n.titulo)))]));
+        if (!vistas.length) resultados.replaceChildren(el("p", { class:"mu" }, notas.length ? "Sem resultados." : "O mestre ainda não revelou nada."));
+      }
+      ecra(cabeca(lista), el("h1", {}, "Campanha"), procura, resultados);
+      filtrar();
+    }
+    mostrar();
   }
 
   async function criar() {
