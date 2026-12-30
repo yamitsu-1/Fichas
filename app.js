@@ -15,7 +15,7 @@
     e.append(...filhos.flat(Infinity).filter(f => f !== null && f !== undefined && f !== false));
     return e;
   }
-  const ecra = (...f) => { document.querySelector(".barra")?.remove(); app.replaceChildren(...f.flat(Infinity).filter(Boolean)); scrollTo(0, 0); };
+  const ecra = (...f) => { document.querySelector(".barra")?.remove(); document.querySelector(".janela")?.remove(); app.replaceChildren(...f.flat(Infinity).filter(Boolean)); scrollTo(0, 0); };
   addEventListener("beforeunload", e => { if (porGravar) { e.preventDefault(); e.returnValue = ""; } });
 
   function entrada() {
@@ -214,14 +214,16 @@
         const linhas = (d[x.lista.k] || []).filter(l => x.lista.colunas.some(([k]) => tem(l[k])));
         if (!linhas.length) return null;
         const [[primeira], ...outras] = x.lista.colunas;
-        return caixa(x.titulo, linhas.map(l => el("div", { class:"item" }, el("strong", {}, l[primeira] || "—"),
+        const usados = x.lista.k === "inventario" ? el("p", { class:"mu" }, "Espaços: " +
+          linhas.reduce((t, l) => t + (Number(l.espaco) || 0), 0) + (tem(d.carga) ? " / " + d.carga : "")) : null;
+        return caixa(x.titulo, usados, linhas.map(l => el("div", { class:"item" }, el("strong", {}, l[primeira] || "—"),
           el("div", { class:"mu" }, outras.filter(([k]) => tem(l[k])).map(([k, label]) => label + ": " + l[k]).join(" · ")))));
       }
       const textos = x.campos.filter(c => c.tipo === "texto" && tem(d[c.k]));
       return textos.length ? caixa(x.titulo, textos.map(c => el("p", { class:"texto" }, d[c.k]))) : null;
     }
 
-    const extra = [["Jogador","jogador"],["Origem","origem"],["Trilha","trilha"],["Patente","patente"],["Resistências","resistencias"]]
+    const extra = [["Jogador","jogador"],["Origem","origem"],["Trilha","trilha"],["Resistências","resistencias"]]
       .filter(([, k]) => tem(d[k])).map(([label, k]) => label + ": " + d[k]).join(" · ");
 
     ecra(el("div", { class:"linha" },
@@ -243,6 +245,7 @@
     porGravar = false;
     const msg = el("div", { id:"msg", role:"status" });
     const inputs = {};
+    const redesenhos = {};
     const mudou = () => { porGravar = true; revisao++; msg.textContent = "Alterações por gravar"; };
 
     function campo(c) {
@@ -279,11 +282,49 @@
       const caixa = el("div", {});
       const desenhar = () => caixa.replaceChildren(
         ...d[l.k].map((linha, n) => el("div", { class:"reg" },
-          l.colunas.map(([k, label]) => el("label", {}, label, el("input", { value: linha[k] ?? "", oninput: e => { linha[k] = e.target.value; mudou(); } }))),
+          l.colunas.map(([k, label, tipo]) => el("label", tipo === "texto" ? { class:"largo" } : {}, label,
+            el(tipo === "texto" ? "textarea" : "input", { value: linha[k] ?? "", oninput: e => { linha[k] = e.target.value; mudou(); } }))),
           el("button", { type:"button", onclick: () => { if (confirm("Remover esta linha?")) { d[l.k].splice(n, 1); mudou(); desenhar(); } } }, "Remover"))),
         el("p", {}, el("button", { type:"button", onclick: () => { d[l.k].push({}); mudou(); desenhar(); } }, "Adicionar")));
       desenhar();
-      return caixa;
+      redesenhos[l.k] = desenhar;
+      const bib = s.bibliotecas?.[l.k];
+      return bib ? el("div", {},
+        el("p", {}, el("button", { type:"button", class:"principal", onclick: () => biblioteca(l.k, bib) }, bib.titulo)), caixa) : caixa;
+    }
+
+    function biblioteca(chave, bib) {
+      let aba = bib.abas[0][0];
+      const semAcentos = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      const aviso = el("p", { class:"mu aviso", role:"status" });
+      const resultados = el("div", {});
+      const procura = el("input", { type:"search", placeholder:"Pesquisar…", "aria-label":"Pesquisar", oninput: () => mostrar() });
+      const filtro = bib.filtro && el("select", { "aria-label":"Filtro", onchange: () => mostrar() },
+        el("option", { value:"" }, bib.filtro[0]), bib.filtro[1].map(c => el("option", { value:c }, bib.filtro[2] + c)));
+      const abas = bib.abas.map(([k, nome]) => el("button", { type:"button", "data-k":k, onclick: () => { aba = k; mostrar(); } }, nome));
+      const janela = el("div", { class:"janela", role:"dialog", "aria-label":bib.titulo });
+      function juntar(entrada) {
+        if (bib.unico && (d[chave] || []).some(l => l.nome === entrada.nome)) { aviso.textContent = entrada.nome + " já está na ficha."; return; }
+        for (const [destino, linha] of Object.entries(entrada.add)) {
+          d[destino] = (d[destino] || []).filter(l => Object.values(l).some(v => v !== "" && v != null));
+          d[destino].push({ ...linha });
+          redesenhos[destino]?.();
+        }
+        mudou(); aviso.textContent = entrada.nome + " adicionado à ficha.";
+      }
+      function mostrar() {
+        abas.forEach(b => b.className = b.dataset.k === aba ? "principal" : "");
+        const q = semAcentos(procura.value.trim());
+        const itens = bib.entradas.filter(x => (!aba || x.aba === aba) && semAcentos(x.nome).includes(q) && (!filtro?.value || x.categoria === filtro.value));
+        resultados.replaceChildren(...(itens.length ? itens.map(x =>
+          el("button", { type:"button", class:"cartao", onclick: () => juntar(x) }, el("strong", {}, x.nome), el("div", { class:"mu" }, x.sub)))
+          : [el("p", { class:"mu" }, "Sem resultados.")]));
+      }
+      janela.append(el("div", { class:"janela-corpo" },
+        el("div", { class:"linha" }, el("h2", {}, bib.titulo), el("button", { type:"button", onclick: () => janela.remove() }, "Fechar")),
+        el("div", { class:"temas" }, abas), el("p", {}, procura), filtro, aviso, resultados));
+      document.body.append(janela);
+      mostrar();
     }
 
     function calcular() {
