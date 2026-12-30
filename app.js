@@ -97,6 +97,8 @@
     const m = await db.from("mestres").select("user_id").eq("user_id", user.id);
     mestre = !!(m.data && m.data.length);
     await carregarAspeto();
+    // Atalho vindo do Nexus.
+    if (location.hash === "#painel") { history.replaceState(null, "", location.pathname); if (mestre) return painel(); }
     const { data, error } = await db.from("fichas").select("*").order("atualizado_em", { ascending:false });
     const cabeca = el("div", { class:"linha" },
       el("h1", {}, mestre ? "Todas as fichas (Mestre)" : "As minhas fichas"),

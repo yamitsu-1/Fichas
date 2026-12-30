@@ -2009,6 +2009,7 @@ function renderSidebar() {
   if (sig === _sbSig && sb.firstChild) return; _sbSig = sig;
   sb.innerHTML = '';
   sb.appendChild(h('a', { class: 'nav', href: './' }, '‹ Voltar às fichas'));
+  sb.appendChild(h('a', { class: 'nav', href: './#painel' }, 'Painel do mestre'));
   sb.appendChild(h('div', { class: 'brand' },
     h('svg', { class: 'mark', viewBox: '0 0 32 32', 'aria-hidden': 'true', html: '<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M16 3l11 7v12l-11 7L5 22V10z" opacity=".55"/><path d="M16 3v26M5 10l22 12M27 10L5 22" opacity=".35"/><circle cx="16" cy="16" r="3.2" fill="currentColor"/></g>' }),
     h('b', null, 'Nexus'),
@@ -2056,6 +2057,7 @@ function renderTopbar() {
     tb.appendChild(h('button', { class: 'btn primary hide-s', type: 'button', onclick: () => quickCreate({}) }, ico('plus', 16), 'Adicionar'));
     tb.appendChild(h('button', { class: 'btn' + (S.showSecrets ? ' danger' : ''), type: 'button', 'aria-pressed': String(S.showSecrets), 'aria-label': S.showSecrets ? 'Ocultar segredos do Mestre' : 'Mostrar segredos do Mestre', title: S.showSecrets ? 'Ocultar segredos do Mestre' : 'Mostrar segredos do Mestre', onclick: toggleSecrets }, ico(S.showSecrets ? 'eye' : 'eyeoff', 16), h('span', { class: 'hide-s hide-m' }, S.showSecrets ? 'Segredos visíveis' : 'Segredos ocultos')));
   } else tb.appendChild(h('span', { class: 'tb-sp' }));
+  tb.appendChild(h('a', { class: 'btn', href: './#painel', style: { textDecoration: 'none' }, title: 'Painel do mestre das fichas' }, 'Painel'));
   tb.appendChild(h('button', { class: 'icon-btn', id: 'music-btn', type: 'button', 'aria-label': 'Música', title: 'Música', onclick: () => { try { openMusic(); } catch (e) { console.error(e); } } }, ico('music', 20)));
   tb.appendChild(h('button', { class: 'status-chip', id: 'status-chip', type: 'button', onclick: openStorageInfo, 'aria-label': 'Estado do armazenamento' }));
   renderStatus();
