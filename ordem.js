@@ -26,9 +26,11 @@
     novaFicha: () => ({ nome:"Novo agente", nex:5, agi:1, for:1, int:1, pre:1, vig:1, deslocamento:9 }),
     // O que aparece no modo de consulta.
     vista: {
-      recursos: [["PV","pv","pvMax"],["PE","pe","peMax"],["SAN","san","sanMax"]],
-      valores: [["Defesa","defesa"],["Esquiva","esquiva"],["Bloqueio","bloqueio"],["PE/turno","peTurno"],["Deslocamento","deslocamento"],["Carga","carga"]],
-      atributos: ATRIBUTOS
+      recursos: [["PV","pv","pvMax","Pontos de vida"],["PE","pe","peMax","Pontos de esforço"],["SAN","san","sanMax","Sanidade"]],
+      // Pela ordem em que ficam na roda, a começar no topo e no sentido dos ponteiros.
+      roda: [["agi","AGI","Agilidade"],["int","INT","Intelecto"],["vig","VIG","Vigor"],["pre","PRE","Presença"],["for","FOR","Força"]],
+      escudo: ["Defesa","defesa", d => "= 10 + AGI " + (d.agi ?? 0) + " + equip. " + (d.defBonus || 0)],
+      valores: [["Esquiva","esquiva"],["Bloqueio","bloqueio"],["NEX %","nex"],["PE / rodada","peTurno"],["Desl. (m)","deslocamento"],["Carga","carga"]]
     },
     seccoes: [
       { titulo:"Agente", campos:[
